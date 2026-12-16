@@ -11,6 +11,10 @@ library(maps)
 # 1. Set desired year (any year from 1985 to 2025)
 yr <- 2025
 
+redownloadFromScratch = 0 
+
+if (redownloadFromScratch) { # The following code is provided for completeness, but no need to run
+
 # 2. Construct the MRLC download URL safely (avoids browser link-stripping)
 host <- paste(c("www", "mrlc", "gov"), collapse = ".")
 folder <- "downloads/sciweb1/shared/mrlc/data-bundles"
@@ -37,7 +41,7 @@ nc_nlcd <- crop(nlcd_us, nc_vect, mask = TRUE)
 
 # 6. Plot and save your local North Carolina file
 plot(nc_nlcd, main = paste("North Carolina Land Cover", yr))
-writeRaster(nc_nlcd, sprintf("NC_NLCD_%d.tif", yr), overwrite = TRUE)
+writeRaster(nc_nlcd, sprintf("data/NC_NLCD_%d.tif", yr), overwrite = TRUE)
 
 
 # PART II - Crop the NLCD to an arbitrary lat-long bounding box (and project to geographic)
@@ -61,7 +65,7 @@ nlcd_rect <- crop(nlcd_geo, target_ext)
 # 6. Verify it is an exact rectangle with EPSG:4326 coordinates
 print(nlcd_rect)
 plot(nlcd_rect, main = "NLCD 2025 (WGS84 Geographic Rectangle)")
-writeRaster(nlcd_rect, "NC_BBox_WGS84_NLCD_2025.tif", overwrite = TRUE)
+writeRaster(nlcd_rect, "data/NC_BBox_WGS84_NLCD_2025.tif", overwrite = TRUE)
 
 
 # PART III - Reclassify to 3 land cover classes: water, forest, non-forest
@@ -91,11 +95,18 @@ coltab(nlcd_3class) <- data.frame(
 
 # 5. Plot and save (color table and legend labels are preserved in the GeoTIFF!)
 plot(nlcd_3class, main = "Land Cover: Water, Forest & Other (2025)")
-writeRaster(nlcd_3class, "NC_Geographic_3Class_2025.tif", overwrite = TRUE)
+writeRaster(nlcd_3class, "data/NC_Geographic_3Class_2025.tif", overwrite = TRUE)
 
+} # End of acquisition and simplification of raw land cover data
 
-# PART IV - Field site and city locations and attribures
-# Field sites
+# PART IV - Field site and city locations and attributes
+
+#####################################################################
+# Read in cropped, classified landcover data from here to make figure
+#####################################################################
+
+nlcd_3class = rast("data/NC_Geographic_3Class_2025.tif")
+
 sitemat = matrix(c(-79.0492, 35.9907,
           -79.0339, 35.8994,
           -79.0072, 36.0769,
