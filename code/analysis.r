@@ -259,6 +259,18 @@ emm_YP <- emmeans(catOccMod, ~ Period | Year, type = "response")
 # type = "response" back-transforms log-odds to probability scale
 print(emm_YP)
 
+emm_df <- as.data.frame(emm_YP) %>%
+  rename(predicted = prob,
+         lower_95  = asymp.LCL,
+         upper_95  = asymp.UCL) %>%
+  mutate(
+    Year   = factor(Year, levels = c("2024", "2025", "2026")),
+    Period = factor(Period,
+                    levels = c("cicada", "post_cicada"),
+                    labels = c("Cicada\nperiod", "Post-cicada\nperiod"))
+  )
+
+
 # Period contrast (post_cicada vs. cicada odds ratio) within each year
 # This shows the seasonal shift within each year separately
 pairs(emm_YP, reverse = TRUE)
@@ -558,11 +570,11 @@ AIC(avianPredMod2, avianPredMod3)
 # years is large — warm vs. cool, vivid vs. muted.
 # ---------------------------------------------------------
 
-year_colors_occ  <- c("2024" = "#CC3311",
+year_colors  <- c("2024" = "#CC3311",
                       "2025" = "#5B8DA8",
                       "2026" = "#5B8DD8")
 
-year_labels_occ  <- c("2024" = "2024 (cicada year)",
+year_labels  <- c("2024" = "2024 (cicada year)",
                       "2025" = "2025 (year +1)",
                       "2026" = "2026 (year +2)")
 
@@ -705,8 +717,8 @@ fig_weekly <- ggplot(
 # -------------------------------------------------------
 
 scale_color_manual(
-  values = year_colors_occ,
-  labels = year_labels_occ,
+  values = year_colors,
+  labels = year_labels,
   # Reorder labels to match desired legend order 2024, 2025, 2026
   # even though factor levels are ordered for drawing
   breaks = c("2024", "2025", "2026"),
@@ -879,20 +891,6 @@ dat$cicadaIndex_c <- dat$cicadaIndex - cicada_center
 site_year_means$cicada_density_orig        <- site_year_means$cicadaIndex_c        + cicada_center
 site_year_period_means$cicada_density_orig <- site_year_period_means$cicadaIndex_c + cicada_center
 
-# -------------------------------------------------------
-# Consistent color scheme and labels used across all plots
-# -------------------------------------------------------
-year_colors <- c("2024" = "#CC3311",   # orange-red: cicada year
-                 "2025" = "#0072B2",   # blue: year+1
-                 "2026" = "darkblue")   # blue: year+2
-
-year_labels <- c("2024" = "2024 (cicada year)",
-                 "2025" = "2025 (year +1)",
-                 "2026" = "2026 (year +2)")
-
-#year_lty <- c("2024" = "solid",
-#                 "2025" = "solid",
-#                 "2026" = "dashed")
 
 # -------------------------------------------------------
 # Generate prediction grid across cicada density range
@@ -937,7 +935,7 @@ pred_grid <- pred_grid %>%
   )
 
 # -------------------------------------------------------
-# Plot
+# Figure 4
 # -------------------------------------------------------
 
 p1 <- ggplot(pred_grid,
@@ -949,7 +947,7 @@ p1 <- ggplot(pred_grid,
   # Confidence ribbons — kept semi-transparent; their width honestly
   # communicates the uncertainty in a relationship from 5 sites
   geom_ribbon(aes(ymin = lower_95, ymax = upper_95),
-              alpha = 0.15, color = NA) +
+              alpha = 0.15, color = NA, show.legend = FALSE) +
   
   # Prediction lines
   geom_line(
@@ -961,8 +959,8 @@ p1 <- ggplot(pred_grid,
              aes(x = cicada_density_orig,
                  y = mean_occurrence,
                  color = Year),
-             size  = 3,
-             shape = 16) +
+             size  = 4,
+             shape = 19) +
   
   scale_color_manual(values = year_colors, labels = year_labels) +
   scale_fill_manual( values = year_colors, labels = year_labels,
@@ -978,8 +976,11 @@ p1 <- ggplot(pred_grid,
   coord_cartesian(ylim = c(0, 0.13)) +
   
   theme_bw(base_size = 30) +
-  theme(legend.position = "bottom",
-        legend.text      = element_text(size = 16))
+  theme(
+    legend.position = "bottom",
+    legend.text      = element_text(size = 16),
+    axis.title.x     = element_text(margin = margin(t = -20, unit = "pt"))
+  )
 
 p1
 
@@ -995,7 +996,7 @@ site_year_period_plot <- site_year_period_means %>%
                           labels = c("Cicada\nperiod", "Post-cicada\nperiod"))
   )
 
-p3 <- ggplot(emm_df,
+p2 <- ggplot(emm_df,
              aes(x     = Period,
                  y     = predicted,
                  color = Year,
@@ -1004,7 +1005,8 @@ p3 <- ggplot(emm_df,
   # Confidence intervals
   geom_errorbar(aes(ymin = lower_95, ymax = upper_95),
                 width    = 0.3,
-                position = position_dodge(width = 0.15)) +
+                position = position_dodge(width = 0.15),
+                show.legend = FALSE) +
   
   # Connecting lines
   geom_line(position = position_dodge(width = 0.15),
@@ -1023,7 +1025,8 @@ p3 <- ggplot(emm_df,
              size     = 1.8,
              alpha    = 0.5,
              shape    = 1,          # open circles distinguish from model estimates
-             position = position_dodge(width = 0.15)) +
+             position = position_dodge(width = 0.15),
+             show.legend = FALSE) +
   
   scale_color_manual(values = year_colors, labels = year_labels) +
   
@@ -1036,11 +1039,24 @@ p3 <- ggplot(emm_df,
   
   theme_bw(base_size = 30) +
   theme(legend.position = "bottom",
-        legend.text      = element_text(size = 10))
+        legend.text      = element_text(size = 10),
+        axis.text.x = element_text(size = 28, color = 'black'))
 
-p3
+p2
 
 
+year_guide <- guides(
+  color = guide_legend(
+    override.aes = list(
+      linewidth = 2,
+      size = 4,
+      shape = 19
+    )
+  )
+)
+
+p1 <- p1 + year_guide
+p2 <- p2 + year_guide
 
 # -------------------------------------------------------
 # Combine Option 1 (cicada density x Year) and Option 3
@@ -1048,24 +1064,28 @@ p3
 # Shared legend extracted and placed at bottom.
 # -------------------------------------------------------
 
-# Extract shared legend from p1
-# (requires cowplot or can be done within patchwork)
-combined <- (p1 + theme(legend.position = "none")) +
-  (p3 + theme(legend.position = "none")) +
-  plot_layout(ncol = 2, widths = c(1.1, 0.9)) +
+combined <- (p1 + p2) +
+  plot_layout(
+    ncol = 2,
+    widths = c(1.1, 0.9),
+    guides = "collect"
+  ) +
   plot_annotation(
     tag_levels = "A",
     theme = theme(plot.tag = element_text(face = "bold"))
   )
 
-# Add shared legend below both panels
-# Extract legend from p1 as a grob
-legend_grob <- cowplot::get_legend(
-  p1 + theme(legend.position = "bottom",
-             legend.direction = "horizontal")
-)
+fig4 <- combined &
+  theme(
+    legend.position = "bottom",
+    legend.text = element_text(size = 24)
+  )
 
-cowplot::plot_grid(combined,
-                   legend_grob,
-                   ncol    = 1,
-                   rel_heights = c(1, 0.08))
+ggsave(
+  "figures/Figure4_caterpillar_occurrence.png",
+  plot   = fig4,
+  dpi    = 300,
+  height = 7,
+  width  = 14,
+  units  = "in"
+)
