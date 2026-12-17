@@ -14,6 +14,9 @@ library(dplyr)     # Data manipulation
 library(ggplot2)
 library(patchwork)
 library(scales)     # for percent_format
+library(stringr)
+library(ggh4x)
+library(lubridate)
 
 ##################################################################
 # Caterpillar Occurrence Analysis
@@ -327,7 +330,7 @@ dat_clay = clayCatData %>%
          # and is chosen as the day of year to represent predation activity.
          collect_sunday = floor_date(CollectionDate, unit = "week", week_start = 1) - days(1),
          bout_doy = yday(collect_sunday),
-         Period = ifelse(bout_doy >= 121 & bout_doy < 160, "cicada", "post_cicada"),
+         Period = ifelse(bout_doy >= 121 & bout_doy < 160, "cicada", "post_cicada")
          
   ) %>%
   
@@ -842,12 +845,8 @@ guides(
 
 fig_weekly
 
-# ---------------------------------------------------------
-# Save
-# Height 9 inches accommodates 3 rows of panels plus
-# x-axis label and bottom legend comfortably.
-# Increase height to 10 if site name wrapping adds lines.
-# ---------------------------------------------------------
+# Note that the 'figures' directory must already exist.
+if(!dir.exists('figures')) { dir.create('figures', showWarnings = FALSE, recursive = TRUE)}
 
 ggsave(
   "figures/FigureS2_weekly_caterpillar_occurrence_by_site.pdf",
@@ -861,6 +860,11 @@ ggsave(
 # -------------------------------------------------------
 # Figure 3 - Avian predation on clay caterpillars
 # -------------------------------------------------------
+
+
+cicada_seq <- seq(min(dat$cicadaIndex_c),
+                  max(dat$cicadaIndex_c),
+                  length.out = 100)
 
 # --- Bird strike model ---
 site_means_bird <- dat_clay %>%
@@ -1069,11 +1073,6 @@ site_year_period_means <- dat %>%
     .groups = "drop"
   )
 
-# Recover original (uncentered) cicada density scale for axis labeling
-# attr() retrieves the centering value stored by scale()
-cicada_center <- mean(dat$cicadaIndex, na.rm = TRUE)
-dat$cicadaIndex_c <- dat$cicadaIndex - cicada_center
-
 site_year_means$cicada_density_orig        <- site_year_means$cicadaIndex_c        + cicada_center
 site_year_period_means$cicada_density_orig <- site_year_period_means$cicadaIndex_c + cicada_center
 
@@ -1084,9 +1083,6 @@ site_year_period_means$cicada_density_orig <- site_year_period_means$cicadaIndex
 # Population-level (re.form = NA ignores random effects)
 # -------------------------------------------------------
 
-cicada_seq <- seq(min(dat$cicadaIndex_c),
-                  max(dat$cicadaIndex_c),
-                  length.out = 100)
 
 pred_grid <- expand.grid(
   cicadaIndex_c     = cicada_seq,
