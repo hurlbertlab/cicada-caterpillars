@@ -858,9 +858,195 @@ ggsave(
 )
 
 
+# -------------------------------------------------------
+# Figure 3 - Avian predation on clay caterpillars
+# -------------------------------------------------------
+
+# --- Bird strike model ---
+site_means_bird <- dat_clay %>%
+  filter(Period == "cicada") %>%
+  group_by(Name, Year) %>%
+  summarise(
+    mean_strike         = mean(Bird),
+    cicada_density_orig = first(cicadaIndex_c) + cicada_center,
+    .groups = "drop"
+  )
+
+site_period_bird <- dat_clay %>%
+  group_by(Name, Year, Period) %>%
+  summarise(
+    mean_strike = mean(Bird),
+    .groups     = "drop"
+  ) %>%
+  mutate(
+    Period_label = factor(
+      Period,
+      levels = c("cicada", "post_cicada"),
+      labels = c("Cicada\nperiod", "Post-cicada\nperiod")
+    ),
+    Year = factor(Year, levels = c("2024", "2025", "2026"))
+  )
+
+# Prediction grid for avian strike rate
+grid_bird_dens <- expand.grid(
+  cicadaIndex_c = cicada_seq,
+  Year          = factor(c("2024", "2025", "2026"),
+                         levels = levels(dat_clay$Year)),
+  Period        = factor("cicada",
+                         levels = levels(dat_clay$Period))
+)
+contrasts(grid_bird_dens$Year) <- contrasts(dat_clay$Year)
+
+preds_bird_dens <- predict(avianPredMod3,
+                           newdata = grid_bird_dens,
+                           type    = "link",
+                           se.fit  = TRUE,
+                           re.form = NA)
+
+grid_bird_dens <- grid_bird_dens %>%
+  mutate(
+    predicted           = plogis(preds_bird_dens$fit),
+    lower_95            = plogis(preds_bird_dens$fit - 1.96 * preds_bird_dens$se.fit),
+    upper_95            = plogis(preds_bird_dens$fit + 1.96 * preds_bird_dens$se.fit),
+    cicada_density_orig = cicadaIndex_c + cicada_center
+  )
+
+# Marginal effects
+emm_bird_YP <- emmeans(avianPredMod3,
+                       specs = ~ Period | Year,
+                       type  = "response",
+                       at    = list(cicadaIndex_c = 0))
+
+emm_bird_df <- as.data.frame(emm_bird_YP) %>%
+  rename(predicted = prob,
+         lower_95  = asymp.LCL,
+         upper_95  = asymp.UCL) %>%
+  mutate(
+    Period_label = factor(
+      Period,
+      levels = c("cicada", "post_cicada"),
+      labels = c("Cicada\nperiod", "Post-cicada\nperiod")
+    ),
+    Year = factor(Year, levels = c("2024", "2025", "2026"))
+  )
+
+# Base theme applied to all panels
+# Legend position controlled at combination stage
+theme_fig <- theme_bw(base_size = 28) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(size = 11, face = "bold")
+  )
+
+year_guide <- guides(
+  color = guide_legend(
+    override.aes = list(linewidth = 2, size = 4, shape = 19)
+  )
+)
+
+# panel 3a
+p3a <- ggplot(grid_bird_dens,
+             aes(x = cicada_density_orig, y = predicted,
+                 color = Year, fill = Year)) +
+  geom_ribbon(
+    aes(ymin = lower_95, ymax = upper_95),
+    alpha = 0.15, color = NA,
+    show.legend = FALSE
+  ) +
+  geom_line(linewidth = 2.0) +
+  geom_point(
+    data = site_means_bird,
+    aes(x = cicada_density_orig, y = mean_strike),
+    size = 4, shape = 19
+  ) +
+  scale_color_manual(values = year_colors, labels = year_labels) +
+  scale_fill_manual( values = year_colors, labels = year_labels,
+                     guide  = "none") +
+  scale_y_continuous(labels = percent_format(accuracy = 1),
+                     limits = c(0, NA)) +
+  labs(
+    x     = "Site cicada index",
+    y     = "Bird strike probability",
+    color = NULL
+  ) + 
+  theme_fig +
+  theme(
+    axis.title.x = element_text(
+      margin = margin(t = -20, unit = "pt")
+    )
+  ) +
+  year_guide
+
+
+# panel 3b
+p3b <- ggplot(emm_bird_df,
+             aes(x     = Period_label,
+                 y     = predicted,
+                 color = Year,
+                 group = Year)) +
+  geom_errorbar(
+    aes(ymin = lower_95, ymax = upper_95),
+    width = 0.08,
+    position = position_dodge(width = 0.25),
+    show.legend = FALSE
+  ) +
+  geom_line(position = position_dodge(width = 0.25),
+            linewidth = 2) +
+  geom_point(size     = 4,
+             position = position_dodge(width = 0.25)) +
+  geom_point(
+    data = site_period_bird,
+    aes(x = Period_label, y = mean_strike, color = Year),
+    size = 1.5,
+    alpha = 0.5,
+    shape = 1,
+    position = position_dodge(width = 0.25),
+    show.legend = FALSE
+  ) +
+  scale_color_manual(values = year_colors, labels = year_labels) +
+  scale_y_continuous(labels = percent_format(accuracy = 1),
+                     limits = c(0, NA)) +
+  labs(
+    x     = NULL,
+    y     = "Bird strike probability",
+    color = NULL) + 
+  theme_fig +
+  # Match Figure 4's Period tick-label styling
+  theme(axis.text.x = element_text(size = 28, colour = "black")) + 
+  year_guide
+
+
+combined3 <- (p3a + p3b) +
+  plot_layout(
+    ncol = 2,
+    widths = c(1.1, 0.9),
+    guides = "collect"
+  ) +
+  plot_annotation(
+    tag_levels = "A",
+    theme = theme(plot.tag = element_text(face = "bold"))
+  )
+
+fig3 <- combined3 &
+  theme(
+    legend.position = "bottom",
+    legend.text = element_text(size = 24)
+  )
+
+ggsave(
+  "figures/Figure3_clay_cat_strikes.png",
+  plot   = fig3,
+  dpi    = 300,
+  height = 7,
+  width  = 14,
+  units  = "in"
+)
 
 
 # -------------------------------------------------------
+# Figure 4
+# -------------------------------------------------------
+
 # Site-level observed occurrence means for data overlay
 # -------------------------------------------------------
 # These are the raw observed proportions — useful for showing the
@@ -934,11 +1120,9 @@ pred_grid <- pred_grid %>%
     cicada_density_orig  = cicadaIndex_c + cicada_center
   )
 
-# -------------------------------------------------------
-# Figure 4
-# -------------------------------------------------------
 
-p1 <- ggplot(pred_grid,
+# Figure 4 plot
+p4a <- ggplot(pred_grid,
              aes(x     = cicada_density_orig,
                  y     = predicted,
                  color = Year,
@@ -975,7 +1159,7 @@ p1 <- ggplot(pred_grid,
                      guide  = "none") +
   
   labs(
-    x        = "Site cicada density index",
+    x        = "Site cicada index",
     y        = "Caterpillar occurrence",
     color    = NULL
     #caption  = "Lines: model predictions (cicada period, visual survey, mean week)\nPoints: observed site means"
@@ -983,14 +1167,14 @@ p1 <- ggplot(pred_grid,
   
   coord_cartesian(ylim = c(0, 0.13)) +
   
-  theme_bw(base_size = 30) +
+  theme_bw(base_size = 28) +
   theme(
     legend.position = "bottom",
     legend.text      = element_text(size = 16),
     axis.title.x     = element_text(margin = margin(t = -20, unit = "pt"))
   )
 
-p1
+p4a
 
 
 
@@ -1004,7 +1188,7 @@ site_year_period_plot <- site_year_period_means %>%
                           labels = c("Cicada\nperiod", "Post-cicada\nperiod"))
   )
 
-p2 <- ggplot(emm_df,
+p4b <- ggplot(emm_df,
              aes(x     = Period,
                  y     = predicted,
                  color = Year,
@@ -1045,12 +1229,12 @@ p2 <- ggplot(emm_df,
     #caption = "Filled points and lines: model marginal means at mean cicada density\nOpen points: observed site means"
   ) +
   
-  theme_bw(base_size = 30) +
+  theme_bw(base_size = 28) +
   theme(legend.position = "bottom",
         legend.text      = element_text(size = 10),
         axis.text.x = element_text(size = 28, color = 'black'))
 
-p2
+p4b
 
 
 year_guide <- guides(
@@ -1063,8 +1247,8 @@ year_guide <- guides(
   )
 )
 
-p1 <- p1 + year_guide
-p2 <- p2 + year_guide
+p4a <- p4a + year_guide
+p4b <- p4b + year_guide
 
 # -------------------------------------------------------
 # Combine Option 1 (cicada density x Year) and Option 3
@@ -1072,7 +1256,7 @@ p2 <- p2 + year_guide
 # Shared legend extracted and placed at bottom.
 # -------------------------------------------------------
 
-combined <- (p1 + p2) +
+combined <- (p4a + p4b) +
   plot_layout(
     ncol = 2,
     widths = c(1.1, 0.9),
