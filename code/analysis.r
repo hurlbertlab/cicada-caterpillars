@@ -952,6 +952,14 @@ p1 <- ggplot(pred_grid,
   # Prediction lines
   geom_line(
     linewidth = 2.0) + 
+  
+  # Redraw 2024 last so it appears on top
+  geom_line(
+    data = dplyr::filter(pred_grid, as.character(Year) == "2024"),
+    linewidth = 2,
+    show.legend = FALSE
+  ) +
+  
   # Observed site-year means overlaid as points
   # With 5 sites these are legible and add transparency about the
   # raw data structure underlying the model
