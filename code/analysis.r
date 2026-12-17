@@ -1166,7 +1166,7 @@ p4a <- ggplot(pred_grid,
   ) +
   
   coord_cartesian(ylim = c(0, 0.13)) +
-  
+  scale_y_continuous(labels = scales::label_percent(accuracy = 1)) +
   theme_bw(base_size = 28) +
   theme(
     legend.position = "bottom",
@@ -1221,7 +1221,7 @@ p4b <- ggplot(emm_df,
              show.legend = FALSE) +
   
   scale_color_manual(values = year_colors, labels = year_labels) +
-  
+  scale_y_continuous(labels = scales::label_percent(accuracy = 1)) +
   labs(
     x       = NULL,
     y       = "Caterpillar occurrence",
@@ -1281,3 +1281,101 @@ ggsave(
   width  = 14,
   units  = "in"
 )
+
+
+
+# Figure 5 - Long-term trends in caterpillar occurrence
+
+# sitedata is filtered from the raw Caterpillars Count data as follows:
+# --filtered to 5 focal sites
+# --from Year 2015 on
+# --surveys conducted between 1-May and 30-July each year
+
+# sitedata = fullDataset %>% filter(Name %in% c('UNC Chapel Hill Campus', 'Prairie Ridge Ecostation', 'NC Botanical Garden', 'Triangle Land Conservancy - Johnston Mill Nature Preserve', 'Eno River State Park'), Year > 2014, julianday > 120, julianday < 213) %>% select(ID, PlantFK, LocalDate, julianday, julianweek, Year, ObservationMethod, arthID, Group, Length, Quantity, Name)
+
+sitedata = read.csv('data/long-term-CC-data-5sites.csv')
+
+catOccByYear = sitedata %>%
+  group_by(Name, Year) %>%
+  summarize(nSurvs = n_distinct(ID),
+            nSurvsWithCat = n_distinct(ID[Group == 'caterpillar']),
+            pctCat = 100*nSurvsWithCat/nSurvs,
+            .groups = "drop"
+  ) %>%
+  mutate(Year_num = as.numeric(as.character(Year)))
+
+fig5 <- ggplot(
+  catOccByYear,
+  aes(
+    x      = Year_num,
+    y      = pctCat,
+    color  = Name,
+    group  = Name
+  )
+) +
+  annotate(
+    "rect",
+    xmin = 2023.5, xmax = 2024.5,
+    ymin = -Inf, ymax = Inf,
+    fill = "gold",
+    alpha = 0.15,
+    colour = "goldenrod",
+    linewidth = 0.8
+  ) +
+  annotate(
+    "text",
+    x = 2024, y = 19.5,
+    label = "Cicada\nyear",
+    colour = "black",
+    size = 5,
+    fontface = "bold",
+    hjust = 0.5
+  ) +
+  geom_line(linewidth = 1.1) +
+  geom_point(size = 2.5) +
+  scale_x_continuous(
+    breaks = sort(unique(catOccByYear$Year_num))
+  ) +
+  scale_y_continuous(
+    name   = "Caterpillar occurrence (%)",
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0, 0.05))
+  ) +
+  coord_cartesian(ylim = c(0, 20)) + 
+  scale_color_brewer(
+    palette = "Dark2",
+    name    = NULL,
+    labels  = site_short
+  ) +
+  theme_bw(base_size = 18) +
+  theme(
+    # keep your existing theme settings
+    axis.text.x = element_text(size = 12)
+  ) + 
+  labs(x = "Year") +
+  theme(
+    panel.grid.minor = element_blank(),
+    legend.position  = "right"
+  ) +
+  theme(
+    panel.grid.minor = element_blank(),
+    legend.position = "inside",
+    legend.position.inside = c(0.02, 0.98),
+    legend.justification.inside = c(0, 1),
+    legend.direction = "vertical",
+    legend.background = element_rect(
+      fill = scales::alpha("white", 0.2),
+      colour = NA
+    ) 
+  )
+
+ggsave(
+  "figures/Figure5_longterm_trends.png",
+  plot = fig5,
+  dpi    = 300,
+  height = 5,
+  width  = 7,
+  units  = "in"
+)
+
+
